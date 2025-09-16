@@ -1,4 +1,15 @@
 use super::components::*;
+use bevy::{
+    color::{Color, palettes},
+    ecs::{relationship::RelatedSpawnerCommands, system::Commands},
+    input::{
+        keyboard::{Key, KeyboardInput},
+        *,
+    },
+    prelude::*,
+    ui::RelativeCursorPosition,
+    window::WindowResized,
+};
 use rand::{rng, seq::SliceRandom};
 
 const BACKGROUND: Color = Color::WHITE;
@@ -26,9 +37,7 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>) {
     for idx in 0..(GRID_SIZE * GRID_SIZE) {
         let is_bomb = bomb_set.contains(&idx);
         command.spawn(gen_cell(is_bomb));
-}
-        });
-    });
+    }
 }
 pub fn resize_window(
     mut resize: EventReader<WindowResized>,
@@ -98,7 +107,7 @@ fn gen_bg_1() -> impl Bundle {
 }
 fn gen_bg_2() -> impl Bundle {
     (
-            Node {
+        Node {
             padding: UiRect::all(Val::Px(1.0)),
             // row_gap: Val::Px(4.0),
             // column_gap: Val::Px(4.0),
@@ -107,9 +116,9 @@ fn gen_bg_2() -> impl Bundle {
             flex_direction: FlexDirection::Row,
             justify_content: JustifyContent::FlexStart, // 横方向のそろえ方
             align_items: AlignItems::FlexStart,
-                ..default()
-            },
+            ..default()
+        },
         BackgroundColor(CELL_BG),
-            Square,
+        Square,
     )
 }
