@@ -34,6 +34,28 @@ pub fn resize_window(
         }
     }
 }
+pub fn on_space(
+    mut commands: Commands,
+    mut params: ParamSet<(Query<Entity, With<Button>>, Query<Entity, With<Square>>)>,
+    mut e: EventReader<KeyboardInput>,
+) {
+    if let Some(ev) = e.read().next() {
+        if ev.logical_key == Key::Space && ev.state == ButtonState::Pressed {
+            //cell をすべて削除
+            for entity in params.p0().iter_mut() {
+                commands.entity(entity).despawn();
+            }
+            //新しいcellを生成
+            for parent_entity in params.p1().iter_mut() {
+                commands.entity(parent_entity).with_children(|parent| {
+                    for _ in 0..(GRID_SIZE * GRID_SIZE) {
+                        parent.spawn(gen_cell());
+                    }
+                });
+            }
+        }
+    }
+}
 fn gen_cell() -> impl Bundle {
     (
         Button,
