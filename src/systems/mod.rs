@@ -36,6 +36,7 @@ pub fn resize_window(
 }
 fn gen_cell() -> impl Bundle {
     (
+        Button,
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
             height: Val::Percent(100.0 / GRID_SIZE as f32),
