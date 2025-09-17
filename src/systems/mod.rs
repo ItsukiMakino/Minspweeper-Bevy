@@ -18,7 +18,16 @@ const CELL_BG: Color = Color::Srgba(palettes::basic::GRAY);
 const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.87;
 const BOMB_COUNT: usize = 40;
-
+const DIR: [(i32, i32); 8] = [
+    (-1, -1),
+    (-1, 0),
+    (-1, 1),
+    (0, -1),
+    (0, 1),
+    (1, -1),
+    (1, 0),
+    (1, 1),
+];
 pub fn init(mut commands: Commands) {
     commands.spawn(Camera2d);
     commands.spawn(gen_bg_1()).with_children(|parent| {
@@ -34,9 +43,35 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>) {
     // 先頭 40 個を爆弾に
     let bomb_set: std::collections::HashSet<usize> = indices.into_iter().take(BOMB_COUNT).collect();
 
-    for idx in 0..(GRID_SIZE * GRID_SIZE) {
-        let is_bomb = bomb_set.contains(&idx);
-        command.spawn(gen_cell(is_bomb));
+    // 各セルが爆弾であるかを調べる
+    let mut is_bomb = vec![vec![false; GRID_SIZE]; GRID_SIZE];
+    for i in 0..GRID_SIZE {
+        for j in 0..GRID_SIZE {
+            let idx = i * GRID_SIZE + j;
+            is_bomb[i][j] = bomb_set.contains(&idx);
+        }
+    }
+    //各セルを生成
+    for i in 0..GRID_SIZE {
+        for j in 0..GRID_SIZE {
+            //周辺8マスの爆弾の数を数える
+            let mut cnt = 0;
+            if !is_bomb[i][j] {
+                for (di, dj) in DIR {
+                    let ni = i as i32 + di;
+                    let nj = j as i32 + dj;
+                    if ni >= GRID_SIZE as i32 || ni < 0 || nj >= GRID_SIZE as i32 || nj < 0 {
+                        continue;
+                    }
+                    let ni = ni as usize;
+                    let nj = nj as usize;
+                    if is_bomb[ni][nj] {
+                        cnt += 1;
+                    }
+                }
+            }
+            command.spawn(gen_cell(is_bomb[i][j], cnt));
+        }
     }
 }
 pub fn resize_window(
@@ -77,7 +112,7 @@ pub fn on_space(
         }
     }
 }
-fn gen_cell(is_bomb: bool) -> impl Bundle {
+fn gen_cell(is_bomb: bool, cnt: i32) -> impl Bundle {
     (
         Button,
         Node {
@@ -90,7 +125,11 @@ fn gen_cell(is_bomb: bool) -> impl Bundle {
         },
         BackgroundColor(CELL),
         RelativeCursorPosition::default(),
-        Cell { is_bomb },
+        Cell {
+            is_bomb,
+            cnt,
+            ..default()
+        },
     )
 }
 fn gen_bg_1() -> impl Bundle {
