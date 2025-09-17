@@ -13,12 +13,13 @@ use bevy::{
 use rand::{rng, seq::SliceRandom};
 
 const BACKGROUND: Color = Color::WHITE;
-const CELL: Color = Color::Srgba(palettes::basic::AQUA);
-const CELL_BG: Color = Color::Srgba(palettes::basic::GRAY);
+const CELL: Color = Color::Srgba(palettes::basic::GRAY);
+const CELL_COVER: Color = Color::Srgba(palettes::basic::WHITE);
+const GRID: Color = Color::Srgba(palettes::basic::BLACK);
 const GRID_SIZE: usize = 16;
-const SQURE_RATIO: f32 = 0.87;
+const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
-const DIR: [(i32, i32); 8] = [
+const DIR_8: [(i32, i32); 8] = [
     (-1, -1),
     (-1, 0),
     (-1, 1),
@@ -57,7 +58,7 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>) {
             //周辺8マスの爆弾の数を数える
             let mut cnt = 0;
             if !is_bomb[i][j] {
-                for (di, dj) in DIR {
+                for (di, dj) in DIR_8 {
                     let ni = i as i32 + di;
                     let nj = j as i32 + dj;
                     if ni >= GRID_SIZE as i32 || ni < 0 || nj >= GRID_SIZE as i32 || nj < 0 {
