@@ -141,12 +141,23 @@ fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
-            // BackgroundColor(CELL_COVER),
-            children![get_celltext_bundle(cnt, asset)],
+            create_celltext_bundle(cnt, asset),
+            children![(
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(CELL_COVER),
+                CellCover,
+            )],
         )],
     )
 }
-fn get_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> CellText {
+fn create_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> CellText {
     if cnt != 0 {
         CellText {
             text: Text::new(cnt.to_string()),

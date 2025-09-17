@@ -13,6 +13,8 @@ pub struct Cell {
     pub cnt: i32,
     pub marked: bool,
 }
+#[derive(Component, Default)]
+pub struct CellCover;
 #[derive(Bundle, Default)]
 pub struct CellText {
     pub text: Text,
