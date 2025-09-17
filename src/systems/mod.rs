@@ -16,6 +16,7 @@ const BACKGROUND: Color = Color::WHITE;
 const CELL: Color = Color::Srgba(palettes::basic::GRAY);
 const CELL_COVER: Color = Color::Srgba(palettes::basic::WHITE);
 const GRID: Color = Color::Srgba(palettes::basic::BLACK);
+const TEXT: Color = Color::Srgba(palettes::basic::BLUE);
 const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
@@ -29,15 +30,15 @@ const DIR_8: [(i32, i32); 8] = [
     (1, 0),
     (1, 1),
 ];
-pub fn init(mut commands: Commands) {
+pub fn init(mut commands: Commands, asset: Res<AssetServer>) {
     commands.spawn(Camera2d);
     commands.spawn(gen_bg_1()).with_children(|parent| {
         parent
             .spawn(gen_bg_2())
-            .with_children(|mut parent| gen_grid(&mut parent));
+            .with_children(|mut parent| gen_grid(&mut parent, &asset));
     });
 }
-fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>) {
+fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>, asset: &Res<AssetServer>) {
     // 0..256 の番号リストをシャッフル
     let mut indices: Vec<usize> = (0..GRID_SIZE * GRID_SIZE).collect();
     indices.shuffle(&mut rng());
@@ -71,7 +72,7 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>) {
                     }
                 }
             }
-            command.spawn(gen_cell(is_bomb[i][j], cnt));
+            command.spawn(gen_cell(is_bomb[i][j], cnt, &asset));
         }
     }
 }
@@ -95,7 +96,8 @@ pub fn resize_window(
 }
 pub fn on_space(
     mut commands: Commands,
-    mut params: ParamSet<(Query<Entity, With<Button>>, Query<Entity, With<Square>>)>,
+    asset: Res<AssetServer>,
+    mut params: ParamSet<(Query<Entity, With<Cell>>, Query<Entity, With<Square>>)>,
     mut e: EventReader<KeyboardInput>,
 ) {
     if let Some(ev) = e.read().next() {
@@ -107,21 +109,20 @@ pub fn on_space(
             //新しいcellを生成
             for parent_entity in params.p1().iter_mut() {
                 commands.entity(parent_entity).with_children(|mut parent| {
-                    gen_grid(&mut parent);
+                    gen_grid(&mut parent, &asset);
                 });
             }
         }
     }
 }
-fn gen_cell(is_bomb: bool, cnt: i32) -> impl Bundle {
+fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
-        Button,
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
             height: Val::Percent(100.0 / GRID_SIZE as f32),
             border: UiRect::all(Val::Px(2.0)),
-            // align_items: AlignItems::Center,
-            // justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
             ..default()
         },
         BackgroundColor(CELL),
@@ -131,7 +132,44 @@ fn gen_cell(is_bomb: bool, cnt: i32) -> impl Bundle {
             cnt,
             ..default()
         },
+        children![(
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            // BackgroundColor(CELL_COVER),
+            children![get_celltext_bundle(cnt, asset)],
+        )],
     )
+}
+fn get_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> CellText {
+    if cnt != 0 {
+        CellText {
+            text: Text::new(cnt.to_string()),
+            layout: TextLayout::new_with_justify(JustifyText::Center),
+            font: TextFont {
+                font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
+                font_size: 30.0,
+                ..default()
+            },
+            color: TextColor(TEXT),
+        }
+    } else {
+        CellText {
+            text: Text::new("".to_string()),
+            layout: TextLayout::new_with_justify(JustifyText::Center),
+            font: TextFont {
+                font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
+                font_size: 30.0,
+                ..default()
+            },
+            color: TextColor(TEXT),
+        }
+    }
 }
 fn gen_bg_1() -> impl Bundle {
     (
@@ -148,7 +186,7 @@ fn gen_bg_1() -> impl Bundle {
 fn gen_bg_2() -> impl Bundle {
     (
         Node {
-            padding: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::all(Val::Px(2.0)),
             // row_gap: Val::Px(4.0),
             // column_gap: Val::Px(4.0),
             display: Display::Flex,    // フレックスレイアウト
@@ -158,7 +196,7 @@ fn gen_bg_2() -> impl Bundle {
             align_items: AlignItems::FlexStart,
             ..default()
         },
-        BackgroundColor(CELL_BG),
+        BackgroundColor(GRID),
         Square,
     )
 }

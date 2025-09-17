@@ -1,4 +1,8 @@
-use bevy::ecs::component::Component;
+use bevy::{
+    ecs::{bundle::Bundle, component::Component},
+    text::{TextColor, TextFont, TextLayout},
+    ui::widget::Text,
+};
 
 #[derive(Component)]
 pub struct Square;
@@ -8,4 +12,11 @@ pub struct Cell {
     pub is_bomb: bool,
     pub cnt: i32,
     pub marked: bool,
+}
+#[derive(Bundle, Default)]
+pub struct CellText {
+    pub text: Text,
+    pub layout: TextLayout,
+    pub font: TextFont,
+    pub color: TextColor,
 }
