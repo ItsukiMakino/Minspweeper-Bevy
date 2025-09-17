@@ -115,6 +115,28 @@ pub fn on_space(
         }
     }
 }
+pub fn resize_text_system(
+    mut resize: EventReader<WindowResized>,
+    parents: Query<(&ComputedNode, &Children)>, // 親ノード
+    mut texts: Query<&mut TextFont, With<ResizableText>>, // 子テキスト
+) {
+    for _ in resize.read() {
+    for (node, children) in &parents {
+        // 親の実際の描画サイズ
+        let parent_width = node.size.x;
+        let parent_height = node.size.y;
+
+        // 短い方の70%の大きさにする
+        let new_size = parent_width.min(parent_height) * 0.7;
+
+        for &child in children {
+            if let Ok(mut font) = texts.get_mut(child) {
+                font.font_size = new_size;
+                }
+            }
+        }
+    }
+}
 fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Node {
@@ -142,6 +164,7 @@ fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
                 ..default()
             },
             create_celltext_bundle(cnt, asset),
+            ResizableText,
             children![(
                 Node {
                     width: Val::Percent(100.0),

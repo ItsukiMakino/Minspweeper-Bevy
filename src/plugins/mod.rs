@@ -6,6 +6,7 @@ impl Plugin for CorePlugin {
     fn build(&self, app: &mut bevy::app::App) {
         app.add_systems(Startup, init);
         app.add_systems(Update, resize_window);
+        app.add_systems(Update, resize_text_system);
         app.add_systems(Update, on_space);
     }
 }
