@@ -180,21 +180,14 @@ fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
         )],
     )
 }
-fn create_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> CellText {
-    if cnt != 0 {
-        CellText {
-            text: Text::new(cnt.to_string()),
-            layout: TextLayout::new_with_justify(JustifyText::Center),
-            font: TextFont {
-                font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
-                font_size: 30.0,
-                ..default()
-            },
-            color: TextColor(TEXT),
-        }
+fn create_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+    let str = if cnt != 0 {
+        cnt.to_string()
     } else {
+        "".to_string()
+    };
         CellText {
-            text: Text::new("".to_string()),
+        text: Text::new(str),
             layout: TextLayout::new_with_justify(JustifyText::Center),
             font: TextFont {
                 font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
