@@ -10,5 +10,6 @@ impl Plugin for CorePlugin {
         app.add_systems(Update, resize_window);
         app.add_systems(Update, resize_text_system);
         app.add_systems(Update, on_space);
+        app.add_systems(Update, handle_click);
     }
 }

@@ -13,10 +13,10 @@ use bevy::{
 use rand::{rng, seq::SliceRandom};
 
 const BACKGROUND: Color = Color::WHITE;
-const CELL: Color = Color::Srgba(palettes::basic::GRAY);
-const CELL_COVER: Color = Color::Srgba(palettes::basic::WHITE);
+const CELL_OPEND: Color = Color::Srgba(palettes::basic::GRAY);
+const CELL_COVERED: Color = Color::Srgba(palettes::basic::WHITE);
 const GRID: Color = Color::Srgba(palettes::basic::BLACK);
-const TEXT: Color = Color::Srgba(palettes::basic::BLUE);
+const TEXT: Color = Color::Srgba(palettes::basic::GREEN);
 pub const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
@@ -56,6 +56,7 @@ fn gen_grid(
             grid.is_bomb[i][j] = bomb_set.contains(&idx);
         }
     }
+    let mut observer = Observer::new(open);
     //各セルを生成
     for i in 0..GRID_SIZE {
         for j in 0..GRID_SIZE {
@@ -75,12 +76,55 @@ fn gen_grid(
                     }
                 }
             }
-            let mut observer = Observer::new(open);
             let entity = command.spawn(gen_cell((i, j), cnt, &asset)).id();
             observer.watch_entity(entity);
         }
     }
+    command.spawn(observer);
 }
+pub fn open(
+    trigger: Trigger<CellClicked>,
+    mut grid: ResMut<Grid>,
+    mut parent_q: Query<(&Cell, &mut BackgroundColor, &Children)>,
+    mut child_q: Query<&mut Visibility, With<ResizableText>>,
+    mut commands: Commands,
+) {
+    let entity = trigger.target();
+    let (cell, mut bg, children) = parent_q.get_mut(entity).unwrap();
+    let (i, j) = cell.idx;
+    if grid.is_bomb[i][j] {
+        println!("Game over");
+    } else if grid.is_open[i][j] {
+        if cell.cnt == 0 {
+            return;
+        }
+        // 周辺８マスのマークされているセルを数える
+        let mut cnt = 0;
+        for (di, dj) in DIR_8 {
+            let ni = i as i32 + di;
+            let nj = j as i32 + dj;
+            if ni >= GRID_SIZE as i32 || ni < 0 || nj >= GRID_SIZE as i32 || nj < 0 {
+                continue;
+            }
+            let ni = ni as usize;
+            let nj = nj as usize;
+            if grid.is_marked[ni][nj] {
+                cnt += 1;
+            }
+        }
+        //セルに書かれている数とマークされている数が同じ場合の処理
+        if cnt == cell.cnt {}
+    } else {
+        //　セルがまだ開いていない場合の処理
+        *bg = BackgroundColor(CELL_OPEND);
+        grid.is_open[i][j] = true;
+        for child in children.iter() {
+            if let Ok(mut visibility) = child_q.get_mut(child) {
+                *visibility = Visibility::Visible;
+            }
+        }
+        if cell.cnt == 0 {}
+    }
 }
 pub fn resize_window(
     mut resize: EventReader<WindowResized>,
@@ -122,7 +166,18 @@ pub fn on_space(
         }
     }
 }
-            }
+pub fn handle_click(
+    button: Res<ButtonInput<MouseButton>>,
+    parent_q: Query<(&RelativeCursorPosition, Entity)>,
+    // child_q: Query<&mut Visibility, With<ResizableText>>,
+    mut commands: Commands,
+) {
+    for (pos, entity) in parent_q.iter() {
+        if button.just_released(MouseButton::Left) && pos.mouse_over() {
+            commands.trigger_targets(CellClicked {}, entity);
+        }
+        if button.just_released(MouseButton::Right) && pos.mouse_over() {
+            // on_left_click(entity.is_bomb);
         }
     }
 }

@@ -1,3 +1,4 @@
+use super::systems::*;
 use bevy::{
     ecs::{bundle::Bundle, component::Component, event::Event, resource::Resource},
     text::{TextColor, TextFont, TextLayout},
@@ -25,6 +26,8 @@ pub struct CellText {
     pub font: TextFont,
     pub color: TextColor,
 }
+#[derive(Event)]
+pub struct CellClicked {}
 #[derive(Resource)]
 pub struct Grid {
     pub is_open: [[bool; GRID_SIZE]; GRID_SIZE],
