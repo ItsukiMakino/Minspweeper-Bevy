@@ -17,7 +17,7 @@ const CELL: Color = Color::Srgba(palettes::basic::GRAY);
 const CELL_COVER: Color = Color::Srgba(palettes::basic::WHITE);
 const GRID: Color = Color::Srgba(palettes::basic::BLACK);
 const TEXT: Color = Color::Srgba(palettes::basic::BLUE);
-const GRID_SIZE: usize = 16;
+pub const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
 const DIR_8: [(i32, i32); 8] = [
@@ -30,15 +30,19 @@ const DIR_8: [(i32, i32); 8] = [
     (1, 0),
     (1, 1),
 ];
-pub fn init(mut commands: Commands, asset: Res<AssetServer>) {
+pub fn init(mut commands: Commands, asset: Res<AssetServer>, mut grid: ResMut<Grid>) {
     commands.spawn(Camera2d);
     commands.spawn(gen_bg_1()).with_children(|parent| {
         parent
             .spawn(gen_bg_2())
-            .with_children(|mut parent| gen_grid(&mut parent, &asset));
+            .with_children(|mut parent| gen_grid(&mut parent, &asset, &mut grid));
     });
 }
-fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>, asset: &Res<AssetServer>) {
+fn gen_grid(
+    command: &mut RelatedSpawnerCommands<'_, ChildOf>,
+    asset: &Res<AssetServer>,
+    grid: &mut ResMut<Grid>,
+) {
     // 0..256 の番号リストをシャッフル
     let mut indices: Vec<usize> = (0..GRID_SIZE * GRID_SIZE).collect();
     indices.shuffle(&mut rng());
@@ -46,11 +50,10 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>, asset: &Res<Asset
     let bomb_set: std::collections::HashSet<usize> = indices.into_iter().take(BOMB_COUNT).collect();
 
     // 各セルが爆弾であるかを調べる
-    let mut is_bomb = vec![vec![false; GRID_SIZE]; GRID_SIZE];
     for i in 0..GRID_SIZE {
         for j in 0..GRID_SIZE {
             let idx = i * GRID_SIZE + j;
-            is_bomb[i][j] = bomb_set.contains(&idx);
+            grid.is_bomb[i][j] = bomb_set.contains(&idx);
         }
     }
     //各セルを生成
@@ -58,7 +61,7 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>, asset: &Res<Asset
         for j in 0..GRID_SIZE {
             //周辺8マスの爆弾の数を数える
             let mut cnt = 0;
-            if !is_bomb[i][j] {
+            if !grid.is_bomb[i][j] {
                 for (di, dj) in DIR_8 {
                     let ni = i as i32 + di;
                     let nj = j as i32 + dj;
@@ -67,14 +70,17 @@ fn gen_grid(command: &mut RelatedSpawnerCommands<'_, ChildOf>, asset: &Res<Asset
                     }
                     let ni = ni as usize;
                     let nj = nj as usize;
-                    if is_bomb[ni][nj] {
+                    if grid.is_bomb[ni][nj] {
                         cnt += 1;
                     }
                 }
             }
-            command.spawn(gen_cell(is_bomb[i][j], cnt, &asset));
+            let mut observer = Observer::new(open);
+            let entity = command.spawn(gen_cell((i, j), cnt, &asset)).id();
+            observer.watch_entity(entity);
         }
     }
+}
 }
 pub fn resize_window(
     mut resize: EventReader<WindowResized>,
@@ -97,7 +103,8 @@ pub fn resize_window(
 pub fn on_space(
     mut commands: Commands,
     asset: Res<AssetServer>,
-    mut params: ParamSet<(Query<Entity, With<Cell>>, Query<Entity, With<Square>>)>,
+    mut grid: ResMut<Grid>,
+    mut params: ParamSet<(Query<Entity, With<ParentNode>>, Query<Entity, With<Square>>)>,
     mut e: EventReader<KeyboardInput>,
 ) {
     if let Some(ev) = e.read().next() {
@@ -108,9 +115,13 @@ pub fn on_space(
             }
             //新しいcellを生成
             for parent_entity in params.p1().iter_mut() {
-                commands.entity(parent_entity).with_children(|mut parent| {
-                    gen_grid(&mut parent, &asset);
-                });
+                commands
+                    .entity(parent_entity)
+                    .with_children(|mut parent| gen_grid(&mut parent, &asset, &mut grid));
+            }
+        }
+    }
+}
             }
         }
     }
@@ -134,7 +145,7 @@ pub fn resize_text_system(
         }
     }
 }
-fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
@@ -144,10 +155,11 @@ fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
             justify_content: JustifyContent::Center,
             ..default()
         },
-        BackgroundColor(CELL),
+        ParentNode,
         RelativeCursorPosition::default(),
+        BackgroundColor(CELL_COVERED),
         Cell {
-            is_bomb,
+            idx,
             cnt,
             ..default()
         },
@@ -155,25 +167,14 @@ fn gen_cell(is_bomb: bool, cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
+            border: UiRect::all(Val::Px(2.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
+        Visibility::Hidden,
             create_celltext_bundle(cnt, asset),
             ResizableText,
-            children![(
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(Val::Px(2.0)),
-                    ..default()
-                },
-                BackgroundColor(CELL_COVER),
-                CellCover,
-            )],
         )],
     )
 }

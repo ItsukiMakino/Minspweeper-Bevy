@@ -1,5 +1,5 @@
 use bevy::{
-    ecs::{bundle::Bundle, component::Component},
+    ecs::{bundle::Bundle, component::Component, event::Event, resource::Resource},
     text::{TextColor, TextFont, TextLayout},
     ui::widget::Text,
 };
@@ -9,10 +9,11 @@ pub struct Square;
 
 #[derive(Component, Default)]
 pub struct Cell {
-    pub is_bomb: bool,
+    pub idx: (usize, usize),
     pub cnt: i32,
-    pub marked: bool,
 }
+#[derive(Component)]
+pub struct ParentNode;
 #[derive(Component)]
 pub struct ResizableText;
 #[derive(Component, Default)]
@@ -23,4 +24,19 @@ pub struct CellText {
     pub layout: TextLayout,
     pub font: TextFont,
     pub color: TextColor,
+}
+#[derive(Resource)]
+pub struct Grid {
+    pub is_open: [[bool; GRID_SIZE]; GRID_SIZE],
+    pub is_marked: [[bool; GRID_SIZE]; GRID_SIZE],
+    pub is_bomb: [[bool; GRID_SIZE]; GRID_SIZE],
+}
+impl Default for Grid {
+    fn default() -> Self {
+        Self {
+            is_open: [[false; GRID_SIZE]; GRID_SIZE],
+            is_marked: [[false; GRID_SIZE]; GRID_SIZE],
+            is_bomb: [[false; GRID_SIZE]; GRID_SIZE],
+        }
+    }
 }
