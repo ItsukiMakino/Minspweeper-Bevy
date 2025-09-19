@@ -211,8 +211,8 @@ fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bun
             ..default()
         },
         ParentNode,
-        RelativeCursorPosition::default(),
         BackgroundColor(CELL_COVERED),
+        RelativeCursorPosition::default(),
         Cell {
             idx,
             cnt,
@@ -222,33 +222,41 @@ fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bun
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-            border: UiRect::all(Val::Px(2.0)),
+                // border: UiRect::all(Val::Px(2.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
-        Visibility::Hidden,
-            create_celltext_bundle(cnt, asset),
+            Visibility::Inherited,
+            create_celltext_bundle(
+                if cnt != 0 {
+                    cnt.to_string()
+                } else {
+                    "".to_string()
+                },
+                asset
+            ),
+            TextTag,
             ResizableText,
+            children![(
+                Visibility::Inherited,
+                create_celltext_bundle("X".to_string(), asset),
+                ResizableText,
+                MarkText,
+            )]
         )],
     )
 }
-fn create_celltext_bundle(cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
-    let str = if cnt != 0 {
-        cnt.to_string()
-    } else {
-        "".to_string()
-    };
+fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {
         CellText {
-        text: Text::new(str),
+        text: Text::new(text),
             layout: TextLayout::new_with_justify(JustifyText::Center),
             font: TextFont {
                 font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
                 font_size: 30.0,
                 ..default()
             },
-            color: TextColor(TEXT),
-        }
+        color: TextColor(Color::NONE),
     }
 }
 fn gen_bg_1() -> impl Bundle {

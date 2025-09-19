@@ -16,7 +16,11 @@ pub struct Cell {
 #[derive(Component)]
 pub struct ParentNode;
 #[derive(Component)]
+pub struct TextTag;
+#[derive(Component)]
 pub struct ResizableText;
+#[derive(Component)]
+pub struct MarkText;
 #[derive(Component, Default)]
 pub struct CellCover;
 #[derive(Bundle, Default)]
