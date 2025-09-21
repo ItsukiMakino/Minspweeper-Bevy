@@ -188,7 +188,10 @@ pub fn on_click(
 }
 pub fn resize_window(
     mut resize: EventReader<WindowResized>,
-    mut params: ParamSet<(Query<&mut Node, With<Square>>, Query<&mut Node, With<Cell>>)>,
+    mut params: ParamSet<(
+        Query<&mut Node, With<Square>>,
+        Query<&mut Node, With<ParentNode>>,
+    )>,
 ) {
     for e in resize.read() {
         // Square ノードを解像度に合わせて正方形になるように描画する
@@ -267,7 +270,7 @@ pub fn resize_text_system(
         }
     }
 }
-fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+fn gen_cell_base(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
@@ -285,7 +288,10 @@ fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bun
             cnt,
             ..default()
         },
-        children![(
+    )
+}
+fn gen_cell_text(cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+    (
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
@@ -301,17 +307,18 @@ fn gen_cell(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bun
                 } else {
                     "".to_string()
                 },
-                asset
+            asset,
             ),
             TextTag,
             ResizableText,
-            children![(
+    )
+}
+fn gen_cell_mark_text(asset: &Res<AssetServer>) -> impl Bundle {
+    (
                 Visibility::Inherited,
                 create_celltext_bundle("X".to_string(), asset),
                 ResizableText,
                 MarkText,
-            )]
-        )],
     )
 }
 fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {
