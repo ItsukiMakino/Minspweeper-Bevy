@@ -1,7 +1,7 @@
 use super::components::*;
 use bevy::{
     color::{Color, palettes},
-    ecs::{relationship::RelatedSpawnerCommands, system::Commands},
+    ecs::system::Commands,
     input::{
         keyboard::{Key, KeyboardInput},
         *,
@@ -16,7 +16,20 @@ const BACKGROUND: Color = Color::WHITE;
 const CELL_OPEND: Color = Color::Srgba(palettes::basic::GRAY);
 const CELL_COVERED: Color = Color::Srgba(palettes::basic::WHITE);
 const GRID: Color = Color::Srgba(palettes::basic::BLACK);
-const TEXT: Color = Color::Srgba(palettes::basic::GREEN);
+const TEXT: Color = Color::Srgba(palettes::basic::BLACK);
+const fn get_cell_text_color(cnt: i32) -> Color {
+    match cnt {
+        1 => Color::Srgba(palettes::basic::AQUA),
+        2 => Color::Srgba(palettes::basic::GREEN),
+        3 => Color::Srgba(palettes::basic::RED),
+        4 => Color::Srgba(palettes::basic::PURPLE),
+        5 => Color::Srgba(palettes::css::ORANGE),
+        6 => Color::Srgba(palettes::basic::BLUE),
+        7 => Color::Srgba(palettes::basic::YELLOW),
+        8 => Color::Srgba(palettes::css::PINK),
+        _ => CELL_OPEND,
+    }
+}
 pub const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
@@ -30,18 +43,20 @@ const DIR_8: [(i32, i32); 8] = [
     (1, 0),
     (1, 1),
 ];
-pub fn init(mut commands: Commands, asset: Res<AssetServer>, mut grid: ResMut<Grid>) {
+pub fn init(mut commands: Commands) {
     commands.spawn(Camera2d);
     commands.spawn(gen_bg_1()).with_children(|parent| {
-        parent
-            .spawn(gen_bg_2())
-            .with_children(|mut parent| gen_grid(&mut parent, &asset, &mut grid));
+        parent.spawn(gen_bg_2());
     });
+    commands.trigger(Generate {});
 }
-fn gen_grid(
-    command: &mut RelatedSpawnerCommands<'_, ChildOf>,
-    asset: &Res<AssetServer>,
-    grid: &mut ResMut<Grid>,
+pub fn set_up_grid(
+    _trigger: Trigger<Generate>,
+    mut commands: Commands,
+    q: Query<Entity, With<Square>>,
+    asset: Res<AssetServer>,
+    mut grid: ResMut<Grid>,
+    mut id: ResMut<Id>,
 ) {
     // 0..256 の番号リストをシャッフル
     let mut indices: Vec<usize> = (0..GRID_SIZE * GRID_SIZE).collect();
@@ -76,30 +91,70 @@ fn gen_grid(
                     }
                 }
             }
-            let entity = command.spawn(gen_cell((i, j), cnt, &asset)).id();
-            observer.watch_entity(entity);
+            for entity in q.iter() {
+                commands.entity(entity).with_children(|parent| {
+                    parent
+                        .spawn(gen_cell_base((i, j), cnt, &asset))
+                        .with_children(|parent| {
+                            parent
+                                .spawn(gen_cell_text(cnt, &asset))
+                                .with_children(|parent| {
+                                    parent.spawn(gen_cell_mark_text(&asset));
+                                });
+                        });
+                });
+            }
         }
     }
-    command.spawn(observer);
+    commands.trigger(EventSetup {});
 }
-pub fn open(
-    trigger: Trigger<CellClicked>,
+
+pub fn subscribe(
+    _trigger: Trigger<EventSetup>,
+    click_eventq: Query<(Entity, &Cell), With<ParentNode>>,
+    mark_event_q: Query<Entity, With<MarkText>>,
+    mut id: ResMut<Id>,
+    mut commands: Commands,
+) {
+    //エンティティにイベントを登録
+    let mut event = Observer::new(on_click);
+    for (entity, cell) in click_eventq.iter() {
+        let (i, j) = cell.idx;
+        id.parents.insert((i, j), entity);
+        event.watch_entity(entity);
+    }
+    commands.spawn(event);
+    let mut event = Observer::new(on_mark);
+    for entity in mark_event_q.iter() {
+        event.watch_entity(entity);
+    }
+    commands.spawn(event);
+}
+// 左クリックの処理
+pub fn on_click(
+    trigger: Trigger<CellClick>,
     mut grid: ResMut<Grid>,
-    mut parent_q: Query<(&Cell, &mut BackgroundColor, &Children)>,
-    mut child_q: Query<&mut Visibility, With<ResizableText>>,
+    mut parent_q: Query<(&mut BackgroundColor, &Children), With<ParentNode>>,
+    mut child_q: Query<(&mut Text, &mut TextColor), With<TextTag>>,
     mut commands: Commands,
 ) {
     let entity = trigger.target();
-    let (cell, mut bg, children) = parent_q.get_mut(entity).unwrap();
-    let (i, j) = cell.idx;
+    let event = trigger.event();
+    let (i, j, cnt) = (event.0, event.1, event.2);
+    if grid.is_marked[i][j] {
+        return;
+    }
+    let Ok((mut bg, children)) = parent_q.get_mut(entity) else {
+        return;
+    };
     if grid.is_bomb[i][j] {
-        println!("Game over");
+        println!("Game over! Press space to restart.");
     } else if grid.is_open[i][j] {
-        if cell.cnt == 0 {
+        if cnt == 0 {
             return;
         }
         // 周辺８マスのマークされているセルを数える
-        let mut cnt = 0;
+        let mut neghibor = 0;
         for (di, dj) in DIR_8 {
             let ni = i as i32 + di;
             let nj = j as i32 + dj;
@@ -109,21 +164,26 @@ pub fn open(
             let ni = ni as usize;
             let nj = nj as usize;
             if grid.is_marked[ni][nj] {
-                cnt += 1;
+                neghibor += 1;
             }
         }
         //セルに書かれている数とマークされている数が同じ場合の処理
-        if cnt == cell.cnt {}
+        if neghibor == cnt {}
     } else {
         //　セルがまだ開いていない場合の処理
         *bg = BackgroundColor(CELL_OPEND);
         grid.is_open[i][j] = true;
         for child in children.iter() {
-            if let Ok(mut visibility) = child_q.get_mut(child) {
-                *visibility = Visibility::Visible;
+            if let Ok((mut text, mut text_color)) = child_q.get_mut(child) {
+                *text = Text(cnt.to_string());
+                *text_color = TextColor(get_cell_text_color(cnt));
+                if cnt == 0 {
+                    // commands.trigger_targets(Bfs, child);
+                }
             }
         }
-        if cell.cnt == 0 {}
+    }
+}
     }
 }
 pub fn resize_window(
@@ -144,10 +204,9 @@ pub fn resize_window(
         }
     }
 }
-pub fn on_space(
+//リセット処理
+pub fn on_space_key(
     mut commands: Commands,
-    asset: Res<AssetServer>,
-    mut grid: ResMut<Grid>,
     mut params: ParamSet<(Query<Entity, With<ParentNode>>, Query<Entity, With<Square>>)>,
     mut e: EventReader<KeyboardInput>,
 ) {
@@ -158,26 +217,34 @@ pub fn on_space(
                 commands.entity(entity).despawn();
             }
             //新しいcellを生成
-            for parent_entity in params.p1().iter_mut() {
-                commands
-                    .entity(parent_entity)
-                    .with_children(|mut parent| gen_grid(&mut parent, &asset, &mut grid));
-            }
+            commands.trigger(Generate {});
         }
     }
 }
 pub fn handle_click(
     button: Res<ButtonInput<MouseButton>>,
-    parent_q: Query<(&RelativeCursorPosition, Entity)>,
-    // child_q: Query<&mut Visibility, With<ResizableText>>,
+    parent_q: Query<(&RelativeCursorPosition, &Children, &Cell, Entity)>,
+    child_q: Query<&Children, With<TextTag>>,
+    grand_child_q: Query<(Entity,), With<MarkText>>,
     mut commands: Commands,
 ) {
-    for (pos, entity) in parent_q.iter() {
+    for (pos, children, cell, entity) in parent_q.iter() {
         if button.just_released(MouseButton::Left) && pos.mouse_over() {
-            commands.trigger_targets(CellClicked {}, entity);
+            commands.trigger_targets(CellClick(cell.idx.0, cell.idx.1, cell.cnt), entity);
         }
+        for child in children.iter() {
+            let Ok(children2) = child_q.get(child) else {
+                return;
+            };
+            for child in children2.iter() {
+                let Ok(entity) = grand_child_q.get(child) else {
+                    return;
+                };
         if button.just_released(MouseButton::Right) && pos.mouse_over() {
-            // on_left_click(entity.is_bomb);
+                    commands.trigger_targets(CellMark(cell.idx.0, cell.idx.1), entity);
+                    return;
+                }
+            }
         }
     }
 }

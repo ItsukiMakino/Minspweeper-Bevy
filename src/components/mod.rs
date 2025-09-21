@@ -1,6 +1,7 @@
 use super::systems::*;
 use bevy::{
-    ecs::{bundle::Bundle, component::Component, event::Event, resource::Resource},
+    ecs::{bundle::Bundle, component::Component, entity::Entity, event::Event, resource::Resource},
+    platform::collections::HashMap,
     text::{TextColor, TextFont, TextLayout},
     ui::widget::Text,
 };
@@ -31,7 +32,13 @@ pub struct CellText {
     pub color: TextColor,
 }
 #[derive(Event)]
-pub struct CellClicked {}
+pub struct Generate;
+#[derive(Event)]
+pub struct EventSetup;
+#[derive(Event)]
+pub struct CellClick(pub usize, pub usize, pub i32);
+#[derive(Event)]
+pub struct CellMark(pub usize, pub usize);
 #[derive(Resource)]
 pub struct Grid {
     pub is_open: [[bool; GRID_SIZE]; GRID_SIZE],
@@ -46,4 +53,9 @@ impl Default for Grid {
             is_bomb: [[false; GRID_SIZE]; GRID_SIZE],
         }
     }
+}
+#[derive(Resource, Default)]
+pub struct Id {
+    pub parents: HashMap<(usize, usize), Entity>,
+    pub children: HashMap<(usize, usize), Entity>,
 }
