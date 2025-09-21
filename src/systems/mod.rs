@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use super::components::*;
 use bevy::{
     color::{Color, palettes},
@@ -49,6 +51,7 @@ pub fn init(mut commands: Commands) {
         parent.spawn(gen_bg_2());
     });
     commands.trigger(Generate {});
+    commands.add_observer(game_over);
 }
 pub fn set_up_grid(
     _trigger: Trigger<Generate>,
@@ -56,7 +59,6 @@ pub fn set_up_grid(
     q: Query<Entity, With<Square>>,
     asset: Res<AssetServer>,
     mut grid: ResMut<Grid>,
-    mut id: ResMut<Id>,
 ) {
     // 0..256 の番号リストをシャッフル
     let mut indices: Vec<usize> = (0..GRID_SIZE * GRID_SIZE).collect();
@@ -71,7 +73,6 @@ pub fn set_up_grid(
             grid.is_bomb[i][j] = bomb_set.contains(&idx);
         }
     }
-    let mut observer = Observer::new(open);
     //各セルを生成
     for i in 0..GRID_SIZE {
         for j in 0..GRID_SIZE {
@@ -94,10 +95,10 @@ pub fn set_up_grid(
             for entity in q.iter() {
                 commands.entity(entity).with_children(|parent| {
                     parent
-                        .spawn(gen_cell_base((i, j), cnt, &asset))
+                        .spawn(gen_cell_base((i, j), cnt))
                         .with_children(|parent| {
                             parent
-                                .spawn(gen_cell_text(cnt, &asset))
+                                .spawn(gen_cell_text((i, j), cnt, &asset))
                                 .with_children(|parent| {
                                     parent.spawn(gen_cell_mark_text(&asset));
                                 });
@@ -111,44 +112,47 @@ pub fn set_up_grid(
 
 pub fn subscribe(
     _trigger: Trigger<EventSetup>,
-    click_eventq: Query<(Entity, &Cell), With<ParentNode>>,
+    click_event_q: Query<(Entity, &Cell), With<ParentNode>>,
+    text_event_q: Query<(Entity, &Cell), With<TextTag>>,
     mark_event_q: Query<Entity, With<MarkText>>,
     mut id: ResMut<Id>,
     mut commands: Commands,
 ) {
     //エンティティにイベントを登録
-    let mut event = Observer::new(on_click);
-    for (entity, cell) in click_eventq.iter() {
+    let mut on_click = Observer::new(on_click);
+    let mut bfs = Observer::new(bfs);
+    let mut open_cell = Observer::new(open_cell);
+    let mut on_mark = Observer::new(on_mark);
+    for (entity, cell) in click_event_q.iter() {
         let (i, j) = cell.idx;
         id.parents.insert((i, j), entity);
-        event.watch_entity(entity);
+        on_click.watch_entity(entity);
+        bfs.watch_entity(entity);
+        open_cell.watch_entity(entity);
     }
-    commands.spawn(event);
-    let mut event = Observer::new(on_mark);
+    for (entity, cell) in text_event_q.iter() {
+        let (i, j) = cell.idx;
+        id.children.insert((i, j), entity);
+    }
     for entity in mark_event_q.iter() {
-        event.watch_entity(entity);
+        on_mark.watch_entity(entity);
     }
-    commands.spawn(event);
+    commands.spawn(on_click);
+    commands.spawn(bfs);
+    commands.spawn(open_cell);
+    commands.spawn(on_mark);
 }
 // 左クリックの処理
-pub fn on_click(
-    trigger: Trigger<CellClick>,
-    mut grid: ResMut<Grid>,
-    mut parent_q: Query<(&mut BackgroundColor, &Children), With<ParentNode>>,
-    mut child_q: Query<(&mut Text, &mut TextColor), With<TextTag>>,
-    mut commands: Commands,
-) {
+pub fn on_click(trigger: Trigger<CellClick>, grid: Res<Grid>, mut commands: Commands) {
+    println!("clicked");
     let entity = trigger.target();
     let event = trigger.event();
     let (i, j, cnt) = (event.0, event.1, event.2);
     if grid.is_marked[i][j] {
         return;
     }
-    let Ok((mut bg, children)) = parent_q.get_mut(entity) else {
-        return;
-    };
     if grid.is_bomb[i][j] {
-        println!("Game over! Press space to restart.");
+        commands.trigger(GameOver);
     } else if grid.is_open[i][j] {
         if cnt == 0 {
             return;
@@ -168,22 +172,106 @@ pub fn on_click(
             }
         }
         //セルに書かれている数とマークされている数が同じ場合の処理
-        if neghibor == cnt {}
+        if neghibor == cnt {
+            commands.trigger_targets(Bfs(i, j), entity);
+        }
     } else {
         //　セルがまだ開いていない場合の処理
-        *bg = BackgroundColor(CELL_OPEND);
-        grid.is_open[i][j] = true;
-        for child in children.iter() {
-            if let Ok((mut text, mut text_color)) = child_q.get_mut(child) {
-                *text = Text(cnt.to_string());
-                *text_color = TextColor(get_cell_text_color(cnt));
-                if cnt == 0 {
-                    // commands.trigger_targets(Bfs, child);
+        commands.trigger_targets(OpenCell(i, j), entity);
+    }
+}
+// 幅優先探索
+fn bfs(
+    trigger: Trigger<Bfs>,
+    grid: Res<Grid>,
+    id: Res<Id>,
+    mut parent_q: Query<&Cell, With<ParentNode>>,
+    mut commands: Commands,
+) {
+    let entity = trigger.target();
+    let event = trigger.event();
+    let (i, j) = (event.0, event.1);
+    let Ok(cell) = parent_q.get_mut(entity) else {
+        return;
+    };
+    //cellを開ける
+    commands.trigger_targets(OpenCell(i, j), entity);
+
+    let mut que = VecDeque::new();
+    que.push_back((i, j));
+    while let Some((i, j)) = que.pop_front() {
+        for (di, dj) in DIR_8 {
+            let ni = i as i32 + di;
+            let nj = j as i32 + dj;
+            if ni >= GRID_SIZE as i32 || ni < 0 || nj >= GRID_SIZE as i32 || nj < 0 {
+                continue;
+            }
+            let ni = ni as usize;
+            let nj = nj as usize;
+            if grid.is_marked[ni][nj] {
+                continue;
+            }
+            if grid.is_open[ni][nj] {
+                continue;
+            }
+            if grid.is_bomb[ni][nj] {
+                commands.trigger(GameOver);
+            } else {
+                let entity = id.parents[&(ni, nj)];
+                commands.trigger_targets(OpenCell(ni, nj), entity);
+                if cell.cnt == 0 {
+                    que.push_back((ni, nj));
                 }
             }
         }
     }
 }
+fn open_cell(
+    trigger: Trigger<OpenCell>,
+    mut grid: ResMut<Grid>,
+    id: Res<Id>,
+    mut parent_q: Query<(&mut BackgroundColor, &Cell, &Children), With<ParentNode>>,
+    mut child_q: Query<(&mut Text, &mut TextColor), With<TextTag>>,
+) {
+    let entity = trigger.target();
+    let event = trigger.event();
+    let (i, j) = (event.0, event.1);
+    grid.is_open[i][j] = true;
+    let c = id.children[&(i, j)];
+
+    let Ok((mut bg, cell, _children)) = parent_q.get_mut(entity) else {
+        return;
+    };
+    if let Ok((mut text, mut text_color)) = child_q.get_mut(c) {
+        *text = Text(cell.cnt.to_string());
+        *text_color = TextColor(get_cell_text_color(cell.cnt));
+    }
+    *bg = BackgroundColor(CELL_OPEND);
+}
+
+pub fn game_over(_trigger: Trigger<GameOver>) {
+    println!("Game over! Press space to restart.");
+}
+//右クリックの処理
+pub fn on_mark(
+    trigger: Trigger<CellMark>,
+    mut grid: ResMut<Grid>,
+    mut text_q: Query<(&mut Text, &mut TextColor), (With<MarkText>,)>,
+) {
+    let entity = trigger.target();
+    let event = trigger.event();
+    let (i, j) = (event.0, event.1);
+    let Ok((mut text, mut color)) = text_q.get_mut(entity) else {
+        return;
+    };
+    if grid.is_marked[i][j] {
+        *text = Text::new("".to_string());
+        *color = TextColor(Color::NONE);
+        grid.is_marked[i][j] = false;
+    } else {
+        *text = Text::new("X".to_string());
+        *color = TextColor(TEXT);
+        grid.is_marked[i][j] = true;
     }
 }
 pub fn resize_window(
@@ -243,7 +331,7 @@ pub fn handle_click(
                 let Ok(entity) = grand_child_q.get(child) else {
                     return;
                 };
-        if button.just_released(MouseButton::Right) && pos.mouse_over() {
+                if button.just_released(MouseButton::Right) && pos.mouse_over() {
                     commands.trigger_targets(CellMark(cell.idx.0, cell.idx.1), entity);
                     return;
                 }
@@ -270,7 +358,7 @@ pub fn resize_text_system(
         }
     }
 }
-fn gen_cell_base(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+fn gen_cell_base(idx: (usize, usize), cnt: i32) -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
@@ -290,46 +378,51 @@ fn gen_cell_base(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> imp
         },
     )
 }
-fn gen_cell_text(cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+fn gen_cell_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                // border: UiRect::all(Val::Px(2.0)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            // border: UiRect::all(Val::Px(2.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Visibility::Inherited,
+        create_celltext_bundle(
+            if cnt != 0 {
+                cnt.to_string()
+            } else {
+                "".to_string()
             },
-            Visibility::Inherited,
-            create_celltext_bundle(
-                if cnt != 0 {
-                    cnt.to_string()
-                } else {
-                    "".to_string()
-                },
             asset,
-            ),
-            TextTag,
-            ResizableText,
+        ),
+        Cell {
+            idx,
+            cnt,
+            ..default()
+        },
+        TextTag,
+        ResizableText,
     )
 }
 fn gen_cell_mark_text(asset: &Res<AssetServer>) -> impl Bundle {
     (
-                Visibility::Inherited,
-                create_celltext_bundle("X".to_string(), asset),
-                ResizableText,
-                MarkText,
+        Visibility::Inherited,
+        create_celltext_bundle("X".to_string(), asset),
+        ResizableText,
+        MarkText,
     )
 }
 fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {
-        CellText {
+    CellText {
         text: Text::new(text),
-            layout: TextLayout::new_with_justify(JustifyText::Center),
-            font: TextFont {
-                font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
-                font_size: 30.0,
-                ..default()
-            },
+        layout: TextLayout::new_with_justify(JustifyText::Center),
+        font: TextFont {
+            font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
+            font_size: 30.0,
+            ..default()
+        },
         color: TextColor(Color::NONE),
     }
 }
@@ -348,9 +441,6 @@ fn gen_bg_1() -> impl Bundle {
 fn gen_bg_2() -> impl Bundle {
     (
         Node {
-            padding: UiRect::all(Val::Px(2.0)),
-            // row_gap: Val::Px(4.0),
-            // column_gap: Val::Px(4.0),
             display: Display::Flex,    // フレックスレイアウト
             flex_wrap: FlexWrap::Wrap, // 行が足りなくなったら折り返す
             flex_direction: FlexDirection::Row,
