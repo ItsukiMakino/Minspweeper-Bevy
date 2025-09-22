@@ -52,6 +52,7 @@ pub fn init(mut commands: Commands) {
     });
     commands.trigger(Generate {});
     commands.add_observer(game_over);
+    commands.add_observer(game_reset);
 }
 pub fn set_up_grid(
     _trigger: Trigger<Generate>,
@@ -249,8 +250,9 @@ fn open_cell(
     *bg = BackgroundColor(CELL_OPEND);
 }
 
-pub fn game_over(_trigger: Trigger<GameOver>) {
+pub fn game_over(_trigger: Trigger<GameOver>, mut next_state: ResMut<NextState<GameState>>) {
     println!("Game over! Press space to restart.");
+    next_state.set(GameState::GameOver);
 }
 //右クリックの処理
 pub fn on_mark(
@@ -296,21 +298,29 @@ pub fn resize_window(
     }
 }
 //リセット処理
-pub fn on_space_key(
-    mut commands: Commands,
-    mut params: ParamSet<(Query<Entity, With<ParentNode>>, Query<Entity, With<Square>>)>,
-    mut e: EventReader<KeyboardInput>,
-) {
+pub fn on_space_key(mut commands: Commands, mut e: EventReader<KeyboardInput>) {
     if let Some(ev) = e.read().next() {
         if ev.logical_key == Key::Space && ev.state == ButtonState::Pressed {
+            commands.trigger(GameReset);
+        }
+    }
+}
+fn game_reset(
+    _: Trigger<GameReset>,
+    mut commands: Commands,
+    q: Query<Entity, With<ParentNode>>,
+    mut next_state: ResMut<NextState<GameState>>,
+) {
+    commands.insert_resource(Grid::default());
+    commands.insert_resource(Id::default());
             //cell をすべて削除
-            for entity in params.p0().iter_mut() {
+    for entity in q.iter() {
                 commands.entity(entity).despawn();
             }
             //新しいcellを生成
             commands.trigger(Generate {});
-        }
-    }
+    //ステートを更新
+    next_state.set(GameState::InGame);
 }
 pub fn handle_click(
     button: Res<ButtonInput<MouseButton>>,

@@ -2,6 +2,7 @@ use super::systems::*;
 use bevy::{
     ecs::{bundle::Bundle, component::Component, entity::Entity, event::Event, resource::Resource},
     platform::collections::HashMap,
+    state::state::States,
     text::{TextColor, TextFont, TextLayout},
     ui::widget::Text,
 };
@@ -46,6 +47,8 @@ pub struct Bfs(pub usize, pub usize);
 #[derive(Event)]
 pub struct GameOver;
 #[derive(Event)]
+pub struct GameReset;
+#[derive(Event)]
 pub struct CellMark(pub usize, pub usize);
 #[derive(Resource)]
 pub struct Grid {
@@ -66,4 +69,10 @@ impl Default for Grid {
 pub struct Id {
     pub parents: HashMap<(usize, usize), Entity>,
     pub children: HashMap<(usize, usize), Entity>,
+}
+#[derive(States, Debug, Clone, Eq, PartialEq, Hash, Default)]
+pub enum GameState {
+    #[default]
+    InGame,
+    GameOver,
 }
