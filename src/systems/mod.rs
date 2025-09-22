@@ -50,9 +50,11 @@ pub fn init(mut commands: Commands) {
     commands.spawn(gen_bg_1()).with_children(|parent| {
         parent.spawn(gen_bg_2());
     });
-    commands.trigger(Generate {});
+    commands.add_observer(set_up_grid);
+    commands.add_observer(set_up_system);
     commands.add_observer(game_over);
     commands.add_observer(game_reset);
+    commands.trigger(Generate {});
 }
 pub fn set_up_grid(
     _trigger: Trigger<Generate>,
@@ -110,8 +112,8 @@ pub fn set_up_grid(
     }
     commands.trigger(EventSetup {});
 }
-
-pub fn subscribe(
+//各エンティティにイベントを紐づける
+pub fn set_up_system(
     _trigger: Trigger<EventSetup>,
     click_event_q: Query<(Entity, &Cell), With<ParentNode>>,
     text_event_q: Query<(Entity, &Cell), With<TextTag>>,
@@ -313,12 +315,12 @@ fn game_reset(
 ) {
     commands.insert_resource(Grid::default());
     commands.insert_resource(Id::default());
-            //cell をすべて削除
+    //cell をすべて削除
     for entity in q.iter() {
-                commands.entity(entity).despawn();
-            }
-            //新しいcellを生成
-            commands.trigger(Generate {});
+        commands.entity(entity).despawn();
+    }
+    //新しいcellを生成
+    commands.trigger(Generate {});
     //ステートを更新
     next_state.set(GameState::InGame);
 }
