@@ -17,6 +17,7 @@ use rand::{rng, seq::SliceRandom};
 const BACKGROUND: Color = Color::WHITE;
 const CELL_OPEND: Color = Color::Srgba(palettes::basic::GRAY);
 const CELL_COVERED: Color = Color::Srgba(palettes::basic::WHITE);
+const CELL_EXPLODE: Color = Color::Srgba(palettes::basic::RED);
 const GRID: Color = Color::Srgba(palettes::basic::BLACK);
 const TEXT: Color = Color::Srgba(palettes::basic::BLACK);
 const fn get_cell_text_color(cnt: i32) -> Color {
@@ -146,8 +147,7 @@ pub fn set_up_system(
     commands.spawn(on_mark);
 }
 // 左クリックの処理
-pub fn on_click(trigger: Trigger<CellClick>, grid: Res<Grid>, mut commands: Commands) {
-    println!("clicked");
+pub fn on_click(trigger: Trigger<CellClick>, mut grid: ResMut<Grid>, mut commands: Commands) {
     let entity = trigger.target();
     let event = trigger.event();
     let (i, j, cnt) = (event.0, event.1, event.2);
@@ -180,29 +180,33 @@ pub fn on_click(trigger: Trigger<CellClick>, grid: Res<Grid>, mut commands: Comm
         }
     } else {
         //　セルがまだ開いていない場合の処理
-        commands.trigger_targets(OpenCell(i, j), entity);
+        grid.is_open[i][j] = true;
+        if cnt == 0 {
+            commands.trigger_targets(Bfs(i, j), entity);
+        } else {
+            commands.trigger_targets(OpenCell(i, j), entity);
+        }
     }
 }
 // 幅優先探索
 fn bfs(
     trigger: Trigger<Bfs>,
-    grid: Res<Grid>,
+    mut grid: ResMut<Grid>,
     id: Res<Id>,
-    mut parent_q: Query<&Cell, With<ParentNode>>,
+    parent_q: Query<&Cell, With<ParentNode>>,
     mut commands: Commands,
 ) {
     let entity = trigger.target();
     let event = trigger.event();
     let (i, j) = (event.0, event.1);
-    let Ok(cell) = parent_q.get_mut(entity) else {
-        return;
-    };
     //cellを開ける
+    grid.is_open[i][j] = true;
     commands.trigger_targets(OpenCell(i, j), entity);
-
     let mut que = VecDeque::new();
     que.push_back((i, j));
     while let Some((i, j)) = que.pop_front() {
+        let mut es = vec![];
+        let mut is_game_over = false;
         for (di, dj) in DIR_8 {
             let ni = i as i32 + di;
             let nj = j as i32 + dj;
@@ -214,24 +218,33 @@ fn bfs(
             if grid.is_marked[ni][nj] {
                 continue;
             }
+            if grid.is_bomb[ni][nj] {
+                es.push(id.parents[&(ni, nj)]);
+                is_game_over = true;
+                continue;
+            }
             if grid.is_open[ni][nj] {
                 continue;
             }
-            if grid.is_bomb[ni][nj] {
-                commands.trigger(GameOver);
-            } else {
-                let entity = id.parents[&(ni, nj)];
-                commands.trigger_targets(OpenCell(ni, nj), entity);
-                if cell.cnt == 0 {
-                    que.push_back((ni, nj));
-                }
+
+            let entity = id.parents[&(ni, nj)];
+            grid.is_open[ni][nj] = true;
+            commands.trigger_targets(OpenCell(ni, nj), entity);
+            let Ok(&cell) = parent_q.get(entity) else {
+                continue;
+            };
+            if cell.cnt == 0 {
+                que.push_back((ni, nj));
             }
+        }
+        if is_game_over {
+            commands.trigger(GameOver);
+            return;
         }
     }
 }
 fn open_cell(
     trigger: Trigger<OpenCell>,
-    mut grid: ResMut<Grid>,
     id: Res<Id>,
     mut parent_q: Query<(&mut BackgroundColor, &Cell, &Children), With<ParentNode>>,
     mut child_q: Query<(&mut Text, &mut TextColor), With<TextTag>>,
@@ -239,7 +252,6 @@ fn open_cell(
     let entity = trigger.target();
     let event = trigger.event();
     let (i, j) = (event.0, event.1);
-    grid.is_open[i][j] = true;
     let c = id.children[&(i, j)];
 
     let Ok((mut bg, cell, _children)) = parent_q.get_mut(entity) else {
@@ -252,8 +264,25 @@ fn open_cell(
     *bg = BackgroundColor(CELL_OPEND);
 }
 
-pub fn game_over(_trigger: Trigger<GameOver>, mut next_state: ResMut<NextState<GameState>>) {
+pub fn game_over(
+    _trigger: Trigger<GameOver>,
+    mut next_state: ResMut<NextState<GameState>>,
+    grid: Res<Grid>,
+    id: Res<Id>,
+    mut node_q: Query<&mut BackgroundColor, With<ParentNode>>,
+) {
     println!("Game over! Press space to restart.");
+    for (&(i, j), &entity) in &id.parents {
+        if grid.is_open[i][j] {
+            continue;
+        }
+        if !grid.is_bomb[i][j] {
+            continue;
+        }
+        if let Ok(mut bg) = node_q.get_mut(entity) {
+            *bg = BackgroundColor(CELL_EXPLODE);
+        }
+    }
     next_state.set(GameState::GameOver);
 }
 //右クリックの処理
@@ -265,6 +294,9 @@ pub fn on_mark(
     let entity = trigger.target();
     let event = trigger.event();
     let (i, j) = (event.0, event.1);
+    if grid.is_open[i][j] {
+        return;
+    }
     let Ok((mut text, mut color)) = text_q.get_mut(entity) else {
         return;
     };

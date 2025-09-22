@@ -10,7 +10,7 @@ use bevy::{
 #[derive(Component)]
 pub struct Square;
 
-#[derive(Component, Default)]
+#[derive(Component, Default, Clone, Copy)]
 pub struct Cell {
     pub idx: (usize, usize),
     pub cnt: i32,
