@@ -4,9 +4,12 @@ use bevy::{
     platform::collections::HashMap,
     state::state::States,
     text::{TextColor, TextFont, TextLayout},
+    time::Timer,
     ui::widget::Text,
 };
 
+#[derive(Component)]
+pub struct TimerText;
 #[derive(Component)]
 pub struct Square;
 
@@ -70,6 +73,9 @@ pub struct Id {
     pub parents: HashMap<(usize, usize), Entity>,
     pub children: HashMap<(usize, usize), Entity>,
 }
+#[derive(Resource)]
+pub struct ElapsedTimer(pub Timer);
+
 #[derive(States, Debug, Clone, Eq, PartialEq, Hash, Default)]
 pub enum GameState {
     #[default]

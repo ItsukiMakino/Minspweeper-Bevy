@@ -46,7 +46,7 @@ const DIR_8: [(i32, i32); 8] = [
     (1, 0),
     (1, 1),
 ];
-pub fn init(mut commands: Commands) {
+pub fn init(mut commands: Commands, asset: Res<AssetServer>) {
     commands.spawn(Camera2d);
     commands.spawn(gen_bg_1()).with_children(|parent| {
         parent.spawn(gen_bg_2());
@@ -56,6 +56,16 @@ pub fn init(mut commands: Commands) {
     commands.add_observer(game_over);
     commands.add_observer(game_reset);
     commands.trigger(Generate {});
+    commands.spawn((
+        Text::new(""),
+        TextColor(TEXT),
+        TextFont {
+            font: asset.load("fonts/NotoSansCJKjp-Bold.otf"),
+            font_size: 50.0,
+            ..default()
+        },
+        TimerText,
+    ));
 }
 pub fn set_up_grid(
     _trigger: Trigger<Generate>,
@@ -345,8 +355,13 @@ fn game_reset(
     q: Query<Entity, With<ParentNode>>,
     mut next_state: ResMut<NextState<GameState>>,
 ) {
+    //リソースの初期化
     commands.insert_resource(Grid::default());
     commands.insert_resource(Id::default());
+    commands.insert_resource(ElapsedTimer(Timer::from_seconds(
+        9999.0,
+        TimerMode::Repeating,
+    )));
     //cell をすべて削除
     for entity in q.iter() {
         commands.entity(entity).despawn();
@@ -381,6 +396,18 @@ pub fn handle_click(
                 }
             }
         }
+    }
+}
+pub fn update_timer(
+    time: Res<Time>,
+    mut timer: ResMut<ElapsedTimer>,
+    mut query: Query<&mut Text, With<TimerText>>,
+) {
+    // delta 秒だけ進める
+    timer.0.tick(time.delta());
+    let elapsed = timer.0.elapsed_secs();
+    for mut text in &mut query {
+        *text = Text(format!("Elapsed: {:.2} s", elapsed));
     }
 }
 pub fn resize_text_system(
