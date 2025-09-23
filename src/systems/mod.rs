@@ -289,17 +289,23 @@ pub fn game_over(
     grid: Res<Grid>,
     id: Res<Id>,
     mut node_q: Query<&mut BackgroundColor, With<ParentNode>>,
+    mut text_q: Query<(&mut Text, &mut TextColor), (With<MarkText>,)>,
 ) {
     println!("Game over! Press space to restart.");
     for (&(i, j), &entity) in &id.parents {
         if grid.is_open[i][j] {
             continue;
         }
-        if !grid.is_bomb[i][j] {
-            continue;
-        }
-        if let Ok(mut bg) = node_q.get_mut(entity) {
-            *bg = BackgroundColor(CELL_EXPLODE);
+        if !grid.is_bomb[i][j] && grid.is_marked[i][j] {
+            if let Ok(mut bg) = node_q.get_mut(entity) {
+                *bg = BackgroundColor(CELL_EXPLODE);
+            }
+        } else if grid.is_bomb[i][j] {
+            let text_entity = id.marktexts[&(i, j)];
+            if let Ok((mut text, mut color)) = text_q.get_mut(text_entity) {
+                *text = Text::new("X".to_string());
+                *color = TextColor(TEXT);
+            };
         }
     }
     next_state.set(GameState::GameOver);
