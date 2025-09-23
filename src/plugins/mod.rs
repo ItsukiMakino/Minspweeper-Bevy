@@ -1,4 +1,5 @@
 use super::components::*;
+use super::resources::*;
 use super::systems::*;
 use bevy::app::{Plugin, Startup, Update};
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -10,7 +11,7 @@ use bevy::time::TimerMode;
 pub struct CorePlugin;
 impl Plugin for CorePlugin {
     fn build(&self, app: &mut bevy::app::App) {
-        app.insert_resource(Grid::default());
+        app.insert_resource(Grid::new(GRID_SIZE));
         app.insert_resource(Id::default());
         app.insert_resource(ElapsedTimer(Timer::from_seconds(
             9999.0,

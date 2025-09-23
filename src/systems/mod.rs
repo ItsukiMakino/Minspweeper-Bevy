@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 
-use super::components::*;
+use super::resources::*;
+use crate::components::events::*;
+use crate::components::*;
 use bevy::{
     color::{Color, palettes},
     ecs::system::Commands,
@@ -14,13 +16,13 @@ use bevy::{
 };
 use rand::{rng, seq::SliceRandom};
 
-const BACKGROUND: Color = Color::WHITE;
-const CELL_OPEND: Color = Color::Srgba(palettes::basic::GRAY);
-const CELL_COVERED: Color = Color::Srgba(palettes::basic::WHITE);
-const CELL_EXPLODE: Color = Color::Srgba(palettes::basic::RED);
-const GRID: Color = Color::Srgba(palettes::basic::BLACK);
-const TEXT: Color = Color::Srgba(palettes::basic::BLACK);
-const fn get_cell_text_color(cnt: i32) -> Color {
+pub const BACKGROUND: Color = Color::WHITE;
+pub const CELL_OPEND: Color = Color::Srgba(palettes::basic::GRAY);
+pub const CELL_COVERED: Color = Color::Srgba(palettes::basic::WHITE);
+pub const CELL_EXPLODE: Color = Color::Srgba(palettes::basic::RED);
+pub const GRID: Color = Color::Srgba(palettes::basic::BLACK);
+pub const TEXT: Color = Color::Srgba(palettes::basic::BLACK);
+pub const fn get_cell_text_color(cnt: i32) -> Color {
     match cnt {
         1 => Color::Srgba(palettes::basic::AQUA),
         2 => Color::Srgba(palettes::basic::GREEN),
@@ -203,7 +205,7 @@ pub fn on_click(trigger: Trigger<CellClick>, mut grid: ResMut<Grid>, mut command
     }
 }
 // 幅優先探索
-fn bfs(
+pub fn bfs(
     trigger: Trigger<Bfs>,
     mut grid: ResMut<Grid>,
     id: Res<Id>,
@@ -395,7 +397,7 @@ fn game_reset(
     mut next_state: ResMut<NextState<GameState>>,
 ) {
     //リソースの初期化
-    commands.insert_resource(Grid::default());
+    commands.insert_resource(Grid::new(GRID_SIZE));
     commands.insert_resource(Id::default());
     commands.insert_resource(ElapsedTimer(Timer::from_seconds(
         9999.0,
@@ -468,7 +470,7 @@ pub fn resize_text_system(
         }
     }
 }
-fn gen_cell_base(idx: (usize, usize), cnt: i32) -> impl Bundle {
+pub fn gen_cell_base(idx: (usize, usize), cnt: i32) -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0 / GRID_SIZE as f32),
@@ -488,7 +490,7 @@ fn gen_cell_base(idx: (usize, usize), cnt: i32) -> impl Bundle {
         },
     )
 }
-fn gen_cell_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+pub fn gen_cell_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0),
@@ -516,7 +518,7 @@ fn gen_cell_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> imp
         ResizableText,
     )
 }
-fn gen_cell_mark_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
+pub fn gen_cell_mark_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Visibility::Inherited,
         create_celltext_bundle("X".to_string(), asset),
@@ -529,7 +531,7 @@ fn gen_cell_mark_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -
         },
     )
 }
-fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {
+pub fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {
     CellText {
         text: Text::new(text),
         layout: TextLayout::new_with_justify(JustifyText::Center),
@@ -541,7 +543,7 @@ fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle
         color: TextColor(Color::NONE),
     }
 }
-fn gen_bg_1() -> impl Bundle {
+pub fn gen_bg_1() -> impl Bundle {
     (
         Node {
             width: Val::Percent(100.0),
@@ -553,7 +555,7 @@ fn gen_bg_1() -> impl Bundle {
         BackgroundColor(BACKGROUND),
     )
 }
-fn gen_bg_2() -> impl Bundle {
+pub fn gen_bg_2() -> impl Bundle {
     (
         Node {
             display: Display::Flex,    // フレックスレイアウト
