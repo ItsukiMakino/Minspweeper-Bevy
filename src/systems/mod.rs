@@ -55,6 +55,7 @@ pub fn init(mut commands: Commands, asset: Res<AssetServer>) {
     commands.add_observer(set_up_grid);
     commands.add_observer(set_up_system);
     commands.add_observer(game_over);
+    commands.add_observer(game_clear);
     commands.add_observer(game_reset);
     commands.trigger(Generate {});
     commands.spawn((
@@ -115,7 +116,7 @@ pub fn set_up_grid(
                             parent
                                 .spawn(gen_cell_text((i, j), cnt, &asset))
                                 .with_children(|parent| {
-                                    parent.spawn(gen_cell_mark_text(&asset));
+                                    parent.spawn(gen_cell_mark_text((i, j), cnt, &asset));
                                 });
                         });
                 });
@@ -129,7 +130,7 @@ pub fn set_up_system(
     _trigger: Trigger<EventSetup>,
     click_event_q: Query<(Entity, &Cell), With<ParentNode>>,
     text_event_q: Query<(Entity, &Cell), With<TextTag>>,
-    mark_event_q: Query<Entity, With<MarkText>>,
+    mark_event_q: Query<(Entity, &Cell), With<MarkText>>,
     mut id: ResMut<Id>,
     mut commands: Commands,
 ) {
@@ -149,7 +150,9 @@ pub fn set_up_system(
         let (i, j) = cell.idx;
         id.children.insert((i, j), entity);
     }
-    for entity in mark_event_q.iter() {
+    for (entity, cell) in mark_event_q.iter() {
+        let (i, j) = cell.idx;
+        id.marktexts.insert((i, j), entity);
         on_mark.watch_entity(entity);
     }
     commands.spawn(on_click);
@@ -206,7 +209,6 @@ fn bfs(
     id: Res<Id>,
     parent_q: Query<&Cell, With<ParentNode>>,
     mut commands: Commands,
-    mut next_state: ResMut<NextState<GameState>>,
 ) {
     let entity = trigger.target();
     let event = trigger.event();
@@ -257,7 +259,7 @@ fn bfs(
     //開いているセルの数を数える
     let opend = grid.is_open.iter().flatten().filter(|x| **x).count();
     if opend == TOTAL_CELL_COUNT {
-        next_state.set(GameState::Pause);
+        commands.trigger(GameClear);
     }
 }
 fn open_cell(
@@ -301,6 +303,30 @@ pub fn game_over(
         }
     }
     next_state.set(GameState::GameOver);
+}
+fn game_clear(
+    _trigger: Trigger<GameClear>,
+    mut next_state: ResMut<NextState<GameState>>,
+    grid: Res<Grid>,
+    id: Res<Id>,
+    mut text_q: Query<(&mut Text, &mut TextColor), (With<MarkText>,)>,
+) {
+    for (&(i, j), &entity) in &id.marktexts {
+        if grid.is_open[i][j] {
+            continue;
+        }
+        if grid.is_marked[i][j] {
+            continue;
+        }
+        let Ok((mut text, mut color)) = text_q.get_mut(entity) else {
+            return;
+        };
+        if grid.is_bomb[i][j] {
+            *text = Text::new("X".to_string());
+            *color = TextColor(TEXT);
+        }
+    }
+    next_state.set(GameState::Pause);
 }
 //右クリックの処理
 pub fn on_mark(
@@ -484,12 +510,17 @@ fn gen_cell_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> imp
         ResizableText,
     )
 }
-fn gen_cell_mark_text(asset: &Res<AssetServer>) -> impl Bundle {
+fn gen_cell_mark_text(idx: (usize, usize), cnt: i32, asset: &Res<AssetServer>) -> impl Bundle {
     (
         Visibility::Inherited,
         create_celltext_bundle("X".to_string(), asset),
         ResizableText,
         MarkText,
+        Cell {
+            idx,
+            cnt,
+            ..default()
+        },
     )
 }
 fn create_celltext_bundle(text: String, asset: &Res<AssetServer>) -> impl Bundle {

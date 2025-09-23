@@ -50,6 +50,8 @@ pub struct Bfs(pub usize, pub usize);
 #[derive(Event)]
 pub struct GameOver;
 #[derive(Event)]
+pub struct GameClear;
+#[derive(Event)]
 pub struct GameReset;
 #[derive(Event)]
 pub struct CellMark(pub usize, pub usize);
@@ -72,6 +74,7 @@ impl Default for Grid {
 pub struct Id {
     pub parents: HashMap<(usize, usize), Entity>,
     pub children: HashMap<(usize, usize), Entity>,
+    pub marktexts: HashMap<(usize, usize), Entity>,
 }
 #[derive(Resource)]
 pub struct ElapsedTimer(pub Timer);
