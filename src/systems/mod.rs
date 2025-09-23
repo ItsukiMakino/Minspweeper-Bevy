@@ -25,7 +25,7 @@ pub const TEXT: Color = Color::Srgba(palettes::basic::BLACK);
 pub const fn get_cell_text_color(cnt: i32) -> Color {
     match cnt {
         1 => Color::Srgba(palettes::basic::AQUA),
-        2 => Color::Srgba(palettes::basic::GREEN),
+        2 => Color::Srgba(palettes::css::GREEN_YELLOW),
         3 => Color::Srgba(palettes::basic::RED),
         4 => Color::Srgba(palettes::basic::PURPLE),
         5 => Color::Srgba(palettes::css::ORANGE),
