@@ -1,6 +1,6 @@
 # Minesweeper-Bevy
 
-このプロジェクトは **Bevy Engine** の練習として作成した Minesweeper です。
+このプロジェクトは [BevyEngine](https://github.com/bevyengine/bevy) の練習として作成した Minesweeper です。
 
 ## 実行環境
 
