@@ -1,7 +1,8 @@
 # Minesweeper-Bevy
 
 このプロジェクトは [BevyEngine](https://github.com/bevyengine/bevy) の練習として作成した Minesweeper です。
-https://github.com/ItsukiMakino/Minspweeper-Bevy/blob/main/docs/demo.mp4
+![image](docs/demo.gif)
+
 ## 実行環境
 
 - Rust: 1.89.0 (Edition 2024)
