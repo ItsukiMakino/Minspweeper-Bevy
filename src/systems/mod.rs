@@ -36,6 +36,7 @@ const fn get_cell_text_color(cnt: i32) -> Color {
 pub const GRID_SIZE: usize = 16;
 const SQURE_RATIO: f32 = 0.90;
 const BOMB_COUNT: usize = 40;
+const TOTAL_CELL_COUNT: usize = GRID_SIZE * GRID_SIZE - BOMB_COUNT;
 const DIR_8: [(i32, i32); 8] = [
     (-1, -1),
     (-1, 0),
@@ -190,10 +191,10 @@ pub fn on_click(trigger: Trigger<CellClick>, mut grid: ResMut<Grid>, mut command
         }
     } else {
         //　セルがまだ開いていない場合の処理
-        grid.is_open[i][j] = true;
         if cnt == 0 {
             commands.trigger_targets(Bfs(i, j), entity);
         } else {
+            grid.is_open[i][j] = true;
             commands.trigger_targets(OpenCell(i, j), entity);
         }
     }
@@ -205,6 +206,7 @@ fn bfs(
     id: Res<Id>,
     parent_q: Query<&Cell, With<ParentNode>>,
     mut commands: Commands,
+    mut next_state: ResMut<NextState<GameState>>,
 ) {
     let entity = trigger.target();
     let event = trigger.event();
@@ -251,6 +253,11 @@ fn bfs(
             commands.trigger(GameOver);
             return;
         }
+    }
+    //開いているセルの数を数える
+    let opend = grid.is_open.iter().flatten().filter(|x| **x).count();
+    if opend == TOTAL_CELL_COUNT {
+        next_state.set(GameState::Pause);
     }
 }
 fn open_cell(

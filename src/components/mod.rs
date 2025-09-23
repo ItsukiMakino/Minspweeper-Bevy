@@ -80,5 +80,6 @@ pub struct ElapsedTimer(pub Timer);
 pub enum GameState {
     #[default]
     InGame,
+    Pause,
     GameOver,
 }
